@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Xotira O'yini</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', sans-serif; background: linear-gradient(135deg, #667eea, #764ba2); min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 1.5rem; }
+  h1 { color: #fff; font-size: 1.8rem; margin-bottom: 0.5rem; text-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+  .stats { display: flex; gap: 1.5rem; margin-bottom: 1.5rem; }
+  .stat { background: rgba(255,255,255,0.2); backdrop-filter: blur(10px); border-radius: 12px; padding: 8px 20px; text-align: center; color: #fff; }
+  .stat label { font-size: 0.72rem; opacity: 0.8; display: block; }
+  .stat .val { font-size: 1.3rem; font-weight: 700; }
+  .grid { display: grid; gap: 10px; margin-bottom: 1.5rem; }
+  .grid.sz-4 { grid-template-columns: repeat(4,1fr); }
+  .grid.sz-6 { grid-template-columns: repeat(6,1fr); }
+  .card { aspect-ratio: 1; cursor: pointer; perspective: 600px; }
+  .card-inner { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.4s; }
+  .card.flipped .card-inner, .card.matched .card-inner { transform: rotateY(180deg); }
+  .card-face { position: absolute; inset: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; }
+  .card-back { background: linear-gradient(135deg, #5a4bd6, #7c5cbf); border: 2px solid rgba(255,255,255,0.2); font-size: 1.5rem; }
+  .card-back::after { content: '?'; color: rgba(255,255,255,0.4); font-size: 1.8rem; font-weight: 700; }
+  .card-front { background: #fff; transform: rotateY(180deg); font-size: 2.2rem; }
+  .card.matched .card-front { background: #f0fff4; border: 2px solid #68d391; animation: match-pulse 0.4s ease; }
+  .card.wrong .card-inner { animation: shake 0.4s ease; }
+  @keyframes match-pulse { 0%{transform:rotateY(180deg) scale(1)} 50%{transform:rotateY(180deg) scale(1.1)} 100%{transform:rotateY(180deg) scale(1)} }
+  @keyframes shake { 0%,100%{transform:rotateY(180deg) translateX(0)} 25%{transform:rotateY(180deg) translateX(-5px)} 75%{transform:rotateY(180deg) translateX(5px)} }
+  .diff-select { display: flex; gap: 8px; margin-bottom: 1.2rem; }
+  .diff-btn { padding: 6px 18px; background: rgba(255,255,255,0.15); color: #fff; border: 2px solid rgba(255,255,255,0.3); border-radius: 20px; cursor: pointer; font-size: 0.85rem; transition: all 0.2s; }
+  .diff-btn.active { background: rgba(255,255,255,0.35); border-color: #fff; font-weight: 700; }
+  .new-btn { padding: 10px 28px; background: #fff; color: #6c5ce7; border: none; border-radius: 12px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+  .new-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.2); }
+  .win-banner { background: rgba(255,255,255,0.95); color: #2d3436; border-radius: 20px; padding: 2rem; text-align: center; display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); box-shadow: 0 20px 60px rgba(0,0,0,0.3); z-index: 100; min-width: 280px; }
+  .win-banner h2 { font-size: 2rem; margin-bottom: 0.5rem; }
+  .win-banner p { color: #636e72; margin-bottom: 1.5rem; }
+</style>
+</head>
+<body>
+<h1>🃏 Xotira O'yini</h1>
+<div class="diff-select">
+  <button class="diff-btn active" onclick="setDiff(4,this)">Oson (4×4)</button>
+  <button class="diff-btn" onclick="setDiff(6,this)">Qiyin (6×6)</button>
+</div>
+<div class="stats">
+  <div class="stat"><label>HARAKATLAR</label><div class="val" id="moves">0</div></div>
+  <div class="stat"><label>JUFTLIKLAR</label><div class="val" id="pairs">0/0</div></div>
+  <div class="stat"><label>VAQT</label><div class="val" id="timer">0:00</div></div>
+</div>
+<div class="grid sz-4" id="grid"></div>
+<button class="new-btn" onclick="newGame()">🔀 Yangi O'yin</button>
+<div class="win-banner" id="winBanner">
+  <div style="font-size:3rem">🎉</div>
+  <h2>Tabriklaymiz!</h2>
+  <p id="winMsg"></p>
+  <button class="new-btn" onclick="document.getElementById('winBanner').style.display='none';newGame()" style="color:#6c5ce7">🔀 Qayta O'ynash</button>
+</div>
+<script>
+const emojis = ['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐸','🐵','🦄','🐙','🦋','🌺','🍕','🎸','🚀','⭐','🎮','🌈','🍦','🎯','🎪','🦀','🐠'];
+let cols = 4, flipped = [], matched = [], moves = 0, cards = [], timerInt, seconds = 0, lock = false, totalPairs = 0;
+
+function setDiff(n, btn) {
+  cols = n;
+  document.querySelectorAll('.diff-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('grid').className = 'grid sz-'+n;
+  newGame();
+}
+
+function newGame() {
+  clearInterval(timerInt); seconds = 0; moves = 0; flipped = []; matched = [];
+  document.getElementById('winBanner').style.display = 'none';
+  document.getElementById('moves').textContent = 0;
+  document.getElementById('timer').textContent = '0:00';
+  totalPairs = (cols*cols)/2;
+  document.getElementById('pairs').textContent = '0/'+totalPairs;
+  const pool = emojis.slice(0, totalPairs);
+  cards = [...pool,...pool].sort(()=>Math.random()-0.5);
+  timerInt = setInterval(()=>{ seconds++; const m=Math.floor(seconds/60),s=seconds%60; document.getElementById('timer').textContent=m+':'+(s<10?'0':'')+s; },1000);
+  render();
+}
+
+function render() {
+  document.getElementById('grid').innerHTML = cards.map((em,i) => `
+    <div class="card ${matched.includes(i)?'matched':''}" onclick="flip(${i})">
+      <div class="card-inner">
+        <div class="card-face card-back"></div>
+        <div class="card-face card-front">${em}</div>
+      </div>
+    </div>`).join('');
+}
+
+function flip(i) {
+  if(lock||matched.includes(i)||flipped.includes(i)) return;
+  flipped.push(i);
+  const el = document.getElementById('grid').children[i];
+  el.classList.add('flipped');
+  if(flipped.length===2){
+    moves++;
+    document.getElementById('moves').textContent = moves;
+    lock = true;
+    const [a,b] = flipped;
+    if(cards[a]===cards[b]){
+      matched.push(a,b);
+      const count = matched.length/2;
+      document.getElementById('pairs').textContent = count+'/'+totalPairs;
+      flipped=[];lock=false;
+      if(matched.length===cards.length){
+        clearInterval(timerInt);
+        setTimeout(()=>{
+          document.getElementById('winBanner').style.display='block';
+          document.getElementById('winMsg').textContent=`${moves} harakat, ${document.getElementById('timer').textContent} vaqtda g'alaba qozondingiz!`;
+        },400);
+      }
+    } else {
+      setTimeout(()=>{
+        const els=[document.getElementById('grid').children[a],document.getElementById('grid').children[b]];
+        els.forEach(e=>{e.classList.add('wrong');e.classList.remove('flipped');});
+        setTimeout(()=>els.forEach(e=>e.classList.remove('wrong')),400);
+        flipped=[];lock=false;
+      },800);
+    }
+  }
+}
+newGame();
+</script>
+</body>
+</html>
